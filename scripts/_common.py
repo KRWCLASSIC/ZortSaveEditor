@@ -61,7 +61,7 @@ def read_default_version() -> str:
         m = re.search(r"<Version[^>]*>([^<]+)</Version>", PROPS_FILE.read_text(encoding="utf-8"))
         if m:
             return m.group(1).strip()
-    return "1.0.0"
+    return "1.1.0"
 
 
 def run(cmd: list[str], label: str, *, cwd: Path = ROOT, env: dict[str, str] | None = None) -> None:

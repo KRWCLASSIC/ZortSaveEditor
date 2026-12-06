@@ -1222,7 +1222,7 @@ public sealed class MainWindow : IDisposable
     private void OnAboutClicked()
     {
         QMessageBox.ShowInfo(_window, "About Zort Save Editor",
-            "Zort Save Editor (zse) v1.0.0\n" +
+            "Zort Save Editor (zse) v1.1.0\n" +
             "by KRWCLASSIC\n\n" +
             "Built for Zort v0.4.9\n\n" +
             "Offline save game editor and settings manager.");
