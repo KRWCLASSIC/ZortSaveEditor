@@ -1,7 +1,7 @@
 using System;
 using System.IO;
 using System.Runtime.InteropServices;
-using Zse.Bridge;
+using TwoSharpFourQt;
 using Zse.Services;
 using Zse.UI;
 
@@ -9,10 +9,6 @@ namespace Zse;
 
 public static partial class Program
 {
-    [LibraryImport("kernel32.dll", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool SetDllDirectoryW(string lpPathName);
-
     [LibraryImport("user32.dll", EntryPoint = "MessageBoxW", StringMarshalling = StringMarshalling.Utf16)]
     private static partial int MessageBoxW(IntPtr hWnd, string lpText, string lpCaption, uint uType);
 
@@ -21,34 +17,26 @@ public static partial class Program
     {
         try
         {
-            // 1. Direct Windows DLL loader to "lib/" subfolder for clean distribution layout
-            string baseDir = AppDomain.CurrentDomain.BaseDirectory;
-            string libDir = Path.Combine(baseDir, "lib");
-            if (Directory.Exists(libDir))
+            QApplication.UnhandledException += ex =>
             {
-                SetDllDirectoryW(libDir);
-            }
+                File.WriteAllText("crash.log", ex.ToString());
+                MessageBoxW(IntPtr.Zero, ex.Message + "\n\nSee crash.log for full details.", "Zort Save Editor Error", 0x10);
+            };
 
-            string platformsDir = Path.Combine(libDir, "platforms");
-            if (Directory.Exists(platformsDir))
-            {
-                Environment.SetEnvironmentVariable("QT_QPA_PLATFORM_PLUGIN_PATH", platformsDir);
-            }
-
-            // 2. Initialize save manager & scan default directories
+            // 1. Initialize save manager & scan default directories
             var saveManager = new SaveManager();
             saveManager.LoadAll();
 
-            // 3. Create Qt Application via our thin C-ABI bridge
-            IntPtr app = QtNative.AppCreate(0, IntPtr.Zero);
-            QtNative.AppSetDarkTheme(app, saveManager.Config.IsDarkMode ? 1 : 0);
+            // 2. Create Qt6 Application via TwoSharpFourQt
+            using var app = new QApplication(args);
+            app.SetTheme(saveManager.Config.IsDarkMode ? QTheme.Dark : QTheme.Light);
 
-            // 4. Construct and display the entire UI in C#
-            var window = new MainWindow(app, saveManager);
+            // 3. Construct and display the UI
+            using var window = new MainWindow(app, saveManager);
             window.Show();
 
-            // 5. Enter Qt Event Loop
-            return QtNative.AppExec(app);
+            // 4. Enter Qt Event Loop
+            return app.Run();
         }
         catch (Exception ex)
         {

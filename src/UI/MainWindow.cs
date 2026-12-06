@@ -2,15 +2,15 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using Zse.Bridge;
+using TwoSharpFourQt;
 using Zse.Models;
 using Zse.Services;
 
 namespace Zse.UI;
 
-public sealed class MainWindow
+public sealed class MainWindow : IDisposable
 {
-    private readonly IntPtr _appHandle;
+    private readonly QApplication _app;
     private readonly SaveManager _saveManager;
 
     private readonly QMainWindow _window;
@@ -218,13 +218,13 @@ public sealed class MainWindow
         [EntitiesLog.AminakuHito] = new("Aminaku Hito")
     };
 
-    public MainWindow(IntPtr appHandle, SaveManager saveManager)
+    public MainWindow(QApplication app, SaveManager saveManager)
     {
-        _appHandle = appHandle;
+        _app = app;
         _saveManager = saveManager;
 
         _window = new QMainWindow();
-        _window.SetTitle("Zort Save Editor (zse)");
+        _window.Title = "Zort Save Editor (zse)";
         _window.Resize(860, 680);
 
         // Native Menu Bar
@@ -282,6 +282,8 @@ public sealed class MainWindow
 
     public void Show() => _window.Show();
 
+    public void Dispose() => _window.Dispose();
+
     private void SetupMenuBar()
     {
         var menuBar = _window.MenuBar;
@@ -292,7 +294,7 @@ public sealed class MainWindow
         fileMenu.AddAction("&Save All Changes", OnSaveClicked, "Ctrl+S");
         fileMenu.AddAction("&Reload from Disk", OnReloadClicked, "F5");
         fileMenu.AddSeparator();
-        fileMenu.AddAction("E&xit", () => QtNative.AppQuit(_appHandle), "Alt+F4");
+        fileMenu.AddAction("E&xit", () => _app.Quit(), "Alt+F4");
 
         // View Menu
         var viewMenu = menuBar.AddMenu("&View");
@@ -1073,12 +1075,11 @@ public sealed class MainWindow
         _isPopulating = false;
     }
 
-    private void OnActivePlayerIndexChanged()
+    private void OnActivePlayerIndexChanged(int newIdx)
     {
         if (_isPopulating) return;
         SaveCurrentPlayerFromUi();
 
-        int newIdx = _cmbActivePlayer.SelectedIndex;
         var profiles = _saveManager.SeagateSave?.World?.playerProfiles;
         if (profiles == null || newIdx < 0 || newIdx >= profiles.Count) return;
 
@@ -1214,13 +1215,13 @@ public sealed class MainWindow
     {
         _saveManager.Config.IsDarkMode = !_saveManager.Config.IsDarkMode;
         _saveManager.SaveAppConfig();
-        QtNative.AppSetDarkTheme(_appHandle, _saveManager.Config.IsDarkMode ? 1 : 0);
+        _app.SetTheme(_saveManager.Config.IsDarkMode ? QTheme.Dark : QTheme.Light);
         _window.SetStatusMessage(_saveManager.Config.IsDarkMode ? "Theme: Dark Mode" : "Theme: Light Mode");
     }
 
     private void OnAboutClicked()
     {
-        QtNative.MessageBox(_window.Handle, 0, "About Zort Save Editor",
+        QMessageBox.ShowInfo(_window, "About Zort Save Editor",
             "Zort Save Editor (zse) v1.0.0\n" +
             "by KRWCLASSIC\n\n" +
             "Built for Zort v0.4.9\n\n" +

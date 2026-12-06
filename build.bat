@@ -1,3 +1,3 @@
 @echo off
-python "%~dp0zse.py" build %*
+python "%~dp0scripts\build.py" %*
 

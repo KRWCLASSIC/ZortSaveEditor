@@ -3,37 +3,59 @@ name: Build & Package
 on:
   push:
     branches: [main, master]
+    paths-ignore:
+      - 'docs/**'
+      - 'README.md'
+      - 'LICENSE'
   pull_request:
     branches: [main, master]
+    paths-ignore:
+      - 'docs/**'
+      - 'README.md'
+      - 'LICENSE'
   workflow_dispatch:
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
 
 jobs:
   build:
-    name: Build Windows x64
+    name: Build Windows x64 (Self-Contained & Raw)
     runs-on: windows-latest
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup .NET SDK
-        uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: '8.0.x'
-
       - name: Setup Python
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
 
-      - name: Build
-        run: python zse.py build
+      - name: Setup .NET SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
 
-      - name: Upload Artifact
+      - name: Build release variants
+        run: python scripts/build.py conf:release mode:all
+
+      - name: Upload Self-Contained Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ZortSaveEditor-win-x64
-          path: publish/
+          name: ZortSaveEditor-win-x64-self-contained
+          path: dist/release/self-contained/win-x64
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Upload Raw (.NET 10 Required) Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ZortSaveEditor-win-x64-raw
+          path: dist/release/raw/win-x64
+          retention-days: 14
+          if-no-files-found: error

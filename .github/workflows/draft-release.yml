@@ -1,47 +1,115 @@
-name: Draft Release
+name: Production Release Drafter
 
 on:
   workflow_dispatch:
     inputs:
-      tag:
-        description: 'Release Tag (e.g. v1.0.0)'
-        required: true
-        default: 'v1.0.0'
+      version_tag:
+        description: 'Release tag (defaults to v<Directory.Build.props Version>, e.g. v1.0.0)'
+        required: false
+        default: ''
+      prerelease:
+        description: 'Mark release as pre-release'
+        required: false
+        default: false
+        type: boolean
+      auto_publish:
+        description: 'Auto-publish release immediately (skip draft)'
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: write
 
 jobs:
   draft-release:
-    name: Draft Release
+    name: Build & Draft Release
     runs-on: windows-latest
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-
-      - name: Setup .NET SDK
-        uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '8.0.x'
+          fetch-depth: 0
 
       - name: Setup Python
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
 
-      - name: Build
-        run: python zse.py build
+      - name: Setup .NET SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
 
-      - name: Package ZIP
+      - name: Determine Version, Tag & Release Notes
+        id: vars
+        shell: bash
+        env:
+          INPUT_TAG: ${{ github.event.inputs.version_tag }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          DEFAULT_VER=$(python -c "import re, pathlib, sys; m = re.search(r'<Version[^>]*>([^<]+)</Version>', pathlib.Path('Directory.Build.props').read_text()); sys.exit(1) if not m else print(m.group(1).strip())")
+          if [ -n "$INPUT_TAG" ]; then
+            TAG="$INPUT_TAG"
+            VER="${INPUT_TAG#v}"
+          else
+            VER="$DEFAULT_VER"
+            TAG="v${VER}"
+          fi
+          echo "version=${VER}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "title=Zort Save Editor ${TAG}" >> "$GITHUB_OUTPUT"
+
+          PREV_TAG=$(git describe --tags --abbrev=0 2>/dev/null || echo "")
+          COMMITS=""
+          if [ -n "$PREV_TAG" ]; then
+            COMMITS=$(git log "${PREV_TAG}..HEAD" --pretty=format:"* [%s](https://github.com/${GH_REPO}/commit/%H)")
+            CHANGELOG_URL="https://github.com/${GH_REPO}/compare/${PREV_TAG}...${TAG}"
+          fi
+          if [ -z "$COMMITS" ]; then
+            COMMITS=$(git log -n 15 --pretty=format:"* [%s](https://github.com/${GH_REPO}/commit/%H)")
+            CHANGELOG_URL="https://github.com/${GH_REPO}/commits/${TAG}"
+          fi
+          {
+            echo "${COMMITS}"
+            echo ""
+            echo "**Full Changelog**: ${CHANGELOG_URL}"
+          } > release_body.md
+
+      - name: Build release variants (self-contained & raw)
+        shell: bash
+        run: python scripts/build.py conf:release mode:all "version:${{ steps.vars.outputs.version }}"
+
+      - name: Package release archives & SHA-256 checksums
         shell: pwsh
         run: |
-          Compress-Archive -Path "publish\*" -DestinationPath "ZortSaveEditor-${{ inputs.tag }}-win-x64.zip" -Force
+          $tag = '${{ steps.vars.outputs.tag }}'
+          New-Item -ItemType Directory -Force release_assets | Out-Null
 
-      - name: Create Draft Release
+          Compress-Archive -Path "dist/release/self-contained/win-x64/*" -DestinationPath "release_assets/ZortSaveEditor-$tag-win-x64-self-contained.zip" -Force
+          Compress-Archive -Path "dist/release/raw/win-x64/*" -DestinationPath "release_assets/ZortSaveEditor-$tag-win-x64-raw.zip" -Force
+
+          $hashes = Get-ChildItem release_assets/*.zip | Sort-Object Name | ForEach-Object {
+            $h = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$h  $($_.Name)"
+          }
+          $hashes | Set-Content -Path "release_assets/SHA256SUMS.txt" -Encoding utf8NoBOM
+          Get-Content "release_assets/SHA256SUMS.txt"
+
+      - name: Upload release bundle artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ZortSaveEditor-${{ steps.vars.outputs.tag }}-release
+          path: release_assets/*
+          retention-days: 90
+
+      - name: Create Release on GitHub
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ inputs.tag }}
-          name: Zort Save Editor ${{ inputs.tag }}
-          draft: true
-          files: ZortSaveEditor-${{ inputs.tag }}-win-x64.zip
+          tag_name: ${{ steps.vars.outputs.tag }}
+          name: ${{ steps.vars.outputs.title }}
+          draft: ${{ !inputs.auto_publish }}
+          prerelease: ${{ inputs.prerelease }}
+          files: release_assets/*
+          body_path: release_body.md

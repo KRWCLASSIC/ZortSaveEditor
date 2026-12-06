@@ -1,30 +1,20 @@
-# Build outputs
+# Build outputs & caches
+.temp/
+dist/
 bin/
 obj/
 publish/
 build/
-.build/
-build_bridge/
+release_assets/
 
-# Compilation database & language server caches
-compile_commands.json
-.clangd/
-
-# Dependencies & staged binaries
-.deps/
-deps/
-lib/
-
-# Python cache & logs
+# Python cache
 __pycache__/
 *.pyc
-aqtinstall.log
 
-# Local backups & temp
+# Local backups, logs & IDE files
 *.bak
 *.tmp
 *.user
 *.log
 .vs/
 .vscode/
-.cache/
